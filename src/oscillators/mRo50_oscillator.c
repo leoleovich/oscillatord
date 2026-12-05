@@ -40,6 +40,7 @@
 #define CMD_READ_TEMP_PARAM_A "MON_tpcb PIL_cfield A\r"
 #define CMD_READ_TEMP_PARAM_B "MON_tpcb PIL_cfield B\r"
 #define CMD_RESET "reset\r"
+#define CMD_READ_ID "ID\r"
 
 #define STATUS_ANSWER_SIZE 62
 #define STATUS_EP_TEMPERATURE_INDEX 52
@@ -56,6 +57,7 @@ struct mRo50_oscillator {
 	struct oscillator oscillator;
 	char serial_path[PATH_MAX];
 	int serial_fd;
+	char version[20];      // Firmware version, from ID
 };
 
 struct mRo50_attributes {
@@ -312,6 +314,22 @@ static void read_temperature_compensation_parameters(struct mRo50_oscillator *mR
 	log_info("Internal temperature compensation: A = %f, B = %f", *((float*)&a), *((float*)&b));
 }
 
+/* ID answers "<part number> <serial> <firmware> <developer info> <checksum> <checksum> <checksum>" */
+static void read_version(struct mRo50_oscillator *mRo50)
+{
+	/*
+	 * mRo50_oscillator_cmd stops after 50 ms of silence, but ID pauses ~400 ms
+	 * before its last checksums: wait for the whole answer, then read it at once.
+	 */
+	if (write(mRo50->serial_fd, CMD_READ_ID, strlen(CMD_READ_ID)) == (ssize_t) strlen(CMD_READ_ID)) {
+		sleep(1);
+		if (read(mRo50->serial_fd, answer_str, mro_answer_len) > 0)
+			sscanf(answer_str, "%*s %*s %19s", mRo50->version);
+		memset(answer_str, 0, mro_answer_len);
+	}
+	log_info("mRO50 firmware: %s", mRo50->version[0] ? mRo50->version : "unknown");
+}
+
 static struct oscillator *mRo50_oscillator_new(struct devices_path *devices_path)
 {
 	struct mRo50_oscillator *mRo50;
@@ -356,6 +374,7 @@ static struct oscillator *mRo50_oscillator_new(struct devices_path *devices_path
 	log_debug("instantiated " FACTORY_NAME " oscillator");
 
 	read_temperature_compensation_parameters(mRo50);
+	read_version(mRo50);
 
 	return oscillator;
 error_openedfd:
@@ -462,6 +481,10 @@ static int mRO50_oscillator_parse_attributes(struct oscillator *oscillator, stru
 	}
 	attributes->temperature = mRo50_attributes.EP_temperature;
 	attributes->locked = mRo50_attributes.locked;
+	// firmware version is read once at init and cached, propagate it for monitoring
+	strncpy(attributes->fw_version, container_of(oscillator, struct mRo50_oscillator, oscillator)->version,
+		sizeof(attributes->fw_version) - 1);
+	attributes->fw_version[sizeof(attributes->fw_version) - 1] = '\0';
 	return 0;
 }
 
