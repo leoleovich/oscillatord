@@ -47,6 +47,9 @@ jobs:
     # See: https://docs.github.com/en/free-pro-team@latest/actions/learn-github-actions/managing-complex-workflows#using-a-build-matrix
     - name: Clone Oscillatord
       uses: actions/checkout@v3
+      with:
+        # tags are needed: the version comes from the latest vX.Y.Z tag
+        fetch-depth: 0
 
     - name: Install dependencies
       run: |
