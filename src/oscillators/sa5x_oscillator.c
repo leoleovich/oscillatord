@@ -606,11 +606,12 @@ static int sa5x_oscillator_get_ctrl(struct oscillator *oscillator, struct oscill
 	holdover = (!sa5x->gnss_fix_status && (ts.tv_sec - sa5x->gnss_last_fix.tv_sec) >= NO_GNSS_FIX_TIMEOUT);
 	holdover |= (a.ppsindetected == 0 || a.alarms & BIT(17));
 	if (holdover) {
-		// we are out of GNSS sync, have to restart disciplining
-		// or change state to UNCALIBRATED if we are in HOLDOVER more than 24h
-		sa5x->status.clock_class = ((sa5x->status.clock_class == SA5X_CLOCK_CLASS_CALIBRATING) ||
-									(ts.tv_sec - sa5x->gnss_last_fix.tv_sec > 24 * 3600)) ?
-									SA5X_CLOCK_CLASS_UNCALIBRATED : SA5X_CLOCK_CLASS_HOLDOVER;
+		// holdover is only valid once disciplined (LOCK or HOLDOVER) and for 24h after the last fix,
+		// so starting without GNSS or losing it while calibrating stays UNCALIBRATED
+		bool disciplined = sa5x->status.clock_class == SA5X_CLOCK_CLASS_LOCK ||
+						   sa5x->status.clock_class == SA5X_CLOCK_CLASS_HOLDOVER;
+		sa5x->status.clock_class = (disciplined && ts.tv_sec - sa5x->gnss_last_fix.tv_sec <= 24 * 3600) ?
+									SA5X_CLOCK_CLASS_HOLDOVER : SA5X_CLOCK_CLASS_UNCALIBRATED;
 		sa5x->status.status = SA5X_HOLDOVER;
 		// keep TAU unchanged to keep holdover performance
 	} else if (latch) {
@@ -637,7 +638,8 @@ static int sa5x_oscillator_get_ctrl(struct oscillator *oscillator, struct oscill
 			}
 		}
 	}
-	if (sa5x->disciplining_phase < (DISCIPLINING_PHASES - 1) &&
+	// the TAU schedule must not run in holdover: SA5x needs no disciplining there and it would report LOCK
+	if (!holdover && sa5x->disciplining_phase < (DISCIPLINING_PHASES - 1) &&
 	    ts.tv_sec - sa5x->disciplining_start.tv_sec > tau_interval[sa5x->disciplining_phase]) {
 		adjust_tau = true;
 		sa5x->disciplining_phase++;

@@ -37,8 +37,7 @@ if(BUILD_TESTS)
 	file(GLOB SA5X_OSCILLATOR_TEST_SOURCES
 		${CMAKE_CURRENT_SOURCE_DIR}/sa5x_oscillator_test.c
 		${PROJECT_SOURCE_DIR}/src/oscillator.[ch]
-		${PROJECT_SOURCE_DIR}/src/oscillator_factory.[ch]
-		${PROJECT_SOURCE_DIR}/src/oscillators/sa5x_oscillator.c)
+		${PROJECT_SOURCE_DIR}/src/oscillator_factory.[ch])
 	file(GLOB GNSS_CONFIG_TEST_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/gnss_config_test.c)
 
 
